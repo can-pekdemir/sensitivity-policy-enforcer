@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: "Sensitivity Policy Enforcer"
+abstract: "Session-level information-flow control for MCP tool calls, enforced through Claude Code hooks."
+version: 0.1.0
+date-released: 2026-12-15
+license: Apache-2.0
+repository-code: "https://github.com/can-pekdemir/sensitivity-policy-enforcer"
+keywords: [privacy, GDPR, MCP, LLM agents, information-flow control]
+authors:
+  - family-names: Pekdemir
+    given-names: Can
+    affiliation: "Pekventures B.V."
+    city: Rijswijk
+    post-code: "2288 ER"
+    country: NL
+    website: "https://www.pekventures.com"
+preferred-citation:
+  type: report
+  title: "Monotone Sensitivity Labels at the Hook Layer: A Design for Information-Flow Control in MCP Agent Hosts"
+  status: preprint
+  year: 2026
+  institution:
+    name: "Pekventures B.V."
+    city: Rijswijk
+    country: NL
+  notes: "Working paper, version 3, not peer reviewed."
+  url: "https://github.com/can-pekdemir/sensitivity-policy-enforcer/blob/main/paper/"
+  authors:
+    - family-names: Pekdemir
+      given-names: Can
+      affiliation: "Pekventures B.V."

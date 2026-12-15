@@ -1,0 +1,11 @@
+{
+  "name": "sensitivity-policy-enforcer",
+  "displayName": "Sensitivity Policy Enforcer",
+  "version": "0.1.0",
+  "description": "Experimental. Labels the data that MCP tool calls bring into a session and, through hooks, asks, denies, redacts or pseudonymises according to a declarative policy, to guard against the 'lethal trifecta' of private data, untrusted content and outbound tools.",
+  "author": { "name": "Can Pekdemir", "url": "https://www.pekventures.com" },
+  "homepage": "https://github.com/can-pekdemir/sensitivity-policy-enforcer",
+  "repository": "https://github.com/can-pekdemir/sensitivity-policy-enforcer",
+  "license": "Apache-2.0",
+  "keywords": ["privacy", "security", "prompt-injection", "information-flow-control", "mcp", "gdpr"]
+}

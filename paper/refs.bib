@@ -1,0 +1,354 @@
+% ------------------------------------------------------------------
+% Shared bibliography for both working papers.
+% Every entry was checked against a retrievable source on
+% 15 December 2026, except the five standard documents marked
+% "NOT RE-FETCHED" below, which are cited from their well-known
+% official designations. Check those five before submission.
+% ------------------------------------------------------------------
+
+% ---------- Law and standards ----------
+% NOT RE-FETCHED (official designation)
+@misc{gdpr2016,
+  author       = {{European Parliament and Council of the European Union}},
+  title        = {Regulation ({EU}) 2016/679 of 27 {April} 2016 on the protection of natural persons with regard to the processing of personal data and on the free movement of such data ({General Data Protection Regulation})},
+  howpublished = {Official Journal of the European Union, L 119, 4 May 2016, pp.~1--88},
+  year         = {2016}
+}
+
+% Article 26(6) wording checked; OJ reference NOT RE-FETCHED
+@misc{aiact2024,
+  author       = {{European Parliament and Council of the European Union}},
+  title        = {Regulation ({EU}) 2024/1689 of 13 {June} 2024 laying down harmonised rules on artificial intelligence ({Artificial Intelligence Act})},
+  howpublished = {Official Journal of the European Union, L series, 12 July 2024},
+  year         = {2024}
+}
+
+@techreport{edpb2025pseudo,
+  author      = {{European Data Protection Board}},
+  title       = {Guidelines 01/2025 on Pseudonymisation},
+  institution = {EDPB},
+  type        = {Guidelines},
+  note        = {Version adopted for public consultation in January 2025},
+  year        = {2025}
+}
+
+% NOT RE-FETCHED (official designation)
+@misc{iso27001,
+  author       = {{ISO/IEC}},
+  title        = {{ISO/IEC 27001:2022 Information security, cybersecurity and privacy protection --- Information security management systems --- Requirements}},
+  howpublished = {International Organization for Standardization},
+  year         = {2022}
+}
+
+@misc{iso27701,
+  author       = {{ISO/IEC}},
+  title        = {{ISO/IEC 27701:2025 Information security, cybersecurity and privacy protection --- Privacy information management systems --- Requirements and guidance}},
+  howpublished = {International Organization for Standardization, Edition 2, October 2025},
+  year         = {2025}
+}
+
+% NOT RE-FETCHED (official designation)
+@techreport{fips1804,
+  author      = {{National Institute of Standards and Technology}},
+  title       = {Secure Hash Standard ({SHS})},
+  institution = {NIST},
+  number      = {FIPS PUB 180-4},
+  year        = {2015}
+}
+
+% NOT RE-FETCHED (official designation)
+@misc{rfc2104,
+  author       = {Krawczyk, Hugo and Bellare, Mihir and Canetti, Ran},
+  title        = {{HMAC}: Keyed-Hashing for Message Authentication},
+  howpublished = {RFC 2104},
+  year         = {1997},
+  doi          = {10.17487/RFC2104}
+}
+
+@misc{rfc8785,
+  author       = {Rundgren, Anders and Jordan, Bret and Erdtman, Samuel},
+  title        = {{JSON} Canonicalization Scheme ({JCS})},
+  howpublished = {RFC 8785},
+  year         = {2020},
+  month        = jun,
+  doi          = {10.17487/RFC8785}
+}
+
+% ---------- Model Context Protocol and agent hosts ----------
+@misc{mcpspec2025,
+  author       = {{Model Context Protocol}},
+  title        = {{Model Context Protocol} Specification, Revision 2025-11-25},
+  howpublished = {\url{https://modelcontextprotocol.io/specification/2025-11-25}},
+  year         = {2025},
+  note         = {Accessed 15 December 2026}
+}
+
+% Authors are given as the GitHub account names shown on the pull request.
+@misc{sep1913,
+  author       = {{SamMorrowDrums} and {rreichel3}},
+  title        = {{SEP-1913}: Trust and Sensitivity Annotations},
+  howpublished = {GitHub pull request \#1913, \url{https://github.com/modelcontextprotocol/modelcontextprotocol/pull/1913}},
+  year         = {2025},
+  note         = {Opened 27 November 2025. Draft, unmerged, in the page state of 30 October 2026}
+}
+
+@misc{mcpannotations2026,
+  author       = {{Model Context Protocol}},
+  title        = {{Tool Annotations} as Risk Vocabulary: What Hints Can and Can't Do},
+  howpublished = {\url{https://blog.modelcontextprotocol.io/posts/2026-03-16-tool-annotations/}},
+  year         = {2026},
+  month        = mar,
+  note         = {Accessed 15 December 2026}
+}
+
+@misc{claudecodehooks,
+  author       = {{Anthropic}},
+  title        = {Hooks reference ({Claude Code} documentation)},
+  howpublished = {\url{https://code.claude.com/docs/en/hooks}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+
+@misc{m365connector,
+  author       = {{Anthropic}},
+  title        = {{Microsoft 365} connector security guide},
+  howpublished = {\url{https://support.claude.com/en/articles/12684923-microsoft-365-connector-security-guide}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+
+@article{hou2025mcp,
+  author  = {Hou, Xinyi and Zhao, Yanjie and Wang, Shenao and Wang, Haoyu},
+  title   = {Model Context Protocol ({MCP}): Landscape, Security Threats, and Future Research Directions},
+  journal = {arXiv preprint arXiv:2503.23278},
+  year    = {2025},
+  doi     = {10.48550/arXiv.2503.23278}
+}
+
+% ---------- Prompt injection and agent security ----------
+@inproceedings{greshake2023,
+  author    = {Greshake, Kai and Abdelnabi, Sahar and Mishra, Shailesh and Endres, Christoph and Holz, Thorsten and Fritz, Mario},
+  title     = {Not What You've Signed Up For: Compromising Real-World {LLM}-Integrated Applications with Indirect Prompt Injection},
+  booktitle = {Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec '23)},
+  pages     = {79--90},
+  year      = {2023},
+  doi       = {10.1145/3605764.3623985}
+}
+
+@inproceedings{debenedetti2024agentdojo,
+  author    = {Debenedetti, Edoardo and Zhang, Jie and Balunovi{\'c}, Mislav and Beurer-Kellner, Luca and Fischer, Marc and Tram{\`e}r, Florian},
+  title     = {{AgentDojo}: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for {LLM} Agents},
+  booktitle = {Advances in Neural Information Processing Systems 37 (NeurIPS 2024), Datasets and Benchmarks Track},
+  year      = {2024}
+}
+
+@article{debenedetti2025camel,
+  author  = {Debenedetti, Edoardo and Shumailov, Ilia and Fan, Tianqi and Hayes, Jamie and Carlini, Nicholas and Fabian, Daniel and Kern, Christoph and Shi, Chongyang and Terzis, Andreas and Tram{\`e}r, Florian},
+  title   = {Defeating Prompt Injections by Design},
+  journal = {arXiv preprint arXiv:2503.18813},
+  year    = {2025},
+  doi     = {10.48550/arXiv.2503.18813}
+}
+
+@article{costa2025fides,
+  author  = {Costa, Manuel and K{\"o}pf, Boris and Kolluri, Aashish and Paverd, Andrew and Russinovich, Mark and Salem, Ahmed and Tople, Shruti and Wutschitz, Lukas and Zanella-B{\'e}guelin, Santiago},
+  title   = {Securing {AI} Agents with Information-Flow Control},
+  journal = {arXiv preprint arXiv:2505.23643},
+  year    = {2025},
+  doi     = {10.48550/arXiv.2505.23643}
+}
+
+@mastersthesis{ntousakis2026samos,
+  author = {Ntousakis, Grigoris},
+  title  = {Securing {MCP}-based Agent Workflows},
+  school = {Department of Computer Science, Brown University},
+  year   = {2026},
+  month  = may
+}
+
+@misc{willison2023duallm,
+  author       = {Willison, Simon},
+  title        = {The Dual {LLM} pattern for building {AI} assistants that can resist prompt injection},
+  howpublished = {\url{https://simonwillison.net/2023/Apr/25/dual-llm-pattern/}},
+  year         = {2023},
+  month        = apr
+}
+
+@misc{willison2025trifecta,
+  author       = {Willison, Simon},
+  title        = {The lethal trifecta for {AI} agents: private data, untrusted content, and external communication},
+  howpublished = {\url{https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/}},
+  year         = {2025},
+  month        = jun
+}
+
+% ---------- Information-flow control ----------
+@article{denning1976lattice,
+  author  = {Denning, Dorothy E.},
+  title   = {A Lattice Model of Secure Information Flow},
+  journal = {Communications of the ACM},
+  volume  = {19},
+  number  = {5},
+  pages   = {236--243},
+  year    = {1976}
+}
+
+@article{sabelfeld2003language,
+  author  = {Sabelfeld, Andrei and Myers, Andrew C.},
+  title   = {Language-Based Information-Flow Security},
+  journal = {IEEE Journal on Selected Areas in Communications},
+  volume  = {21},
+  number  = {1},
+  pages   = {5--19},
+  year    = {2003},
+  doi     = {10.1109/JSAC.2002.806121}
+}
+
+@inproceedings{enck2010taintdroid,
+  author    = {Enck, William and Gilbert, Peter and Chun, Byung-Gon and Cox, Landon P. and Jung, Jaeyeon and McDaniel, Patrick and Sheth, Anmol N.},
+  title     = {{TaintDroid}: An Information-Flow Tracking System for Realtime Privacy Monitoring on Smartphones},
+  booktitle = {Proceedings of the 9th USENIX Symposium on Operating Systems Design and Implementation (OSDI '10)},
+  pages     = {393--407},
+  year      = {2010}
+}
+
+% ---------- Secure logging, privacy engineering ----------
+% Volume/issue: the ACM record behind the DOI and the first author's own
+% web page disagree (ACM: vol. 2, no. 2; author page: vol. 1, no. 3).
+% Pages 159--176 and the DOI agree in both. Volume and issue are therefore
+% omitted here; confirm against the ACM Digital Library before submission.
+@article{schneier1999audit,
+  author  = {Schneier, Bruce and Kelsey, John},
+  title   = {Secure Audit Logs to Support Computer Forensics},
+  journal = {ACM Transactions on Information and System Security},
+  pages   = {159--176},
+  year    = {1999},
+  doi     = {10.1145/317087.317089}
+}
+
+@inproceedings{crosby2009tamper,
+  author    = {Crosby, Scott A. and Wallach, Dan S.},
+  title     = {Efficient Data Structures for Tamper-Evident Logging},
+  booktitle = {Proceedings of the 18th USENIX Security Symposium},
+  pages     = {317--334},
+  year      = {2009}
+}
+
+@inproceedings{hoepman2014strategies,
+  author    = {Hoepman, Jaap-Henk},
+  title     = {Privacy Design Strategies (Extended Abstract)},
+  booktitle = {ICT Systems Security and Privacy Protection (IFIP SEC 2014)},
+  series    = {IFIP Advances in Information and Communication Technology},
+  volume    = {428},
+  pages     = {446--459},
+  publisher = {Springer},
+  year      = {2014},
+  doi       = {10.1007/978-3-642-55415-5_38}
+}
+
+@article{beskorovainyi2026roundtrip,
+  author  = {Beskorovainyi, Vladimir},
+  title   = {Reversible Pseudonymisation of Documents Sent to External {LLMs}: an Open Bilingual Benchmark and an Engine},
+  journal = {arXiv preprint arXiv:2610.34012},
+  year    = {2026}
+}
+
+% ---------- Surveyed software (cited by project or publisher name) ----------
+@misc{presidio,
+  author       = {{Microsoft}},
+  title        = {Presidio documentation: {PII} entities supported by {Presidio}},
+  howpublished = {\url{https://microsoft.github.io/presidio/supported_entities}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_cloakroom,
+  author       = {{Cloakroom}},
+  title        = {cloakroom: software package on {PyPI}},
+  howpublished = {\url{https://pypi.org/project/cloakroom}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_noirdoc,
+  author       = {{noirdoc}},
+  title        = {noirdoc: product listing on {Product Hunt}},
+  howpublished = {\url{https://www.producthunt.com/products/noirdoc}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_hush,
+  author       = {{aictrl-dev}},
+  title        = {hush: {GitHub} repository},
+  howpublished = {\url{https://github.com/aictrl-dev/hush}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_canary,
+  author       = {{coo-quack}},
+  title        = {sensitive-canary: {GitHub} repository},
+  howpublished = {\url{https://github.com/coo-quack/sensitive-canary}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_pseudonymmcp,
+  author       = {{pseudonym-mcp}},
+  title        = {pseudonym-mcp: software package on npm},
+  howpublished = {\url{https://www.npmjs.com/package/pseudonym-mcp}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_privaite,
+  author       = {{PrivAiTe}},
+  title        = {privaite: software package on {PyPI}, version 0.4.0},
+  howpublished = {\url{https://pypi.org/project/privaite/0.4.0/}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_shield,
+  author       = {{mcp-shield-pii}},
+  title        = {mcp-shield-pii: software package on {PyPI}},
+  howpublished = {\url{https://pypi.org/project/mcp-shield-pii/}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_gravitee,
+  author       = {{Gravitee}},
+  title        = {{AI} Gateway Privacy Controls Explained},
+  howpublished = {\url{https://www.gravitee.io/privacy-controls.html}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_gdprmcp,
+  author       = {{MEOK AI Labs}},
+  title        = {gdpr-compliance-ai-mcp: software package on {PyPI}},
+  howpublished = {\url{https://pypi.org/project/gdpr_compliance_ai_mcp/}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_dpiamcp,
+  author       = {{MEOK AI Labs}},
+  title        = {meok-dpia-edpb-template-mcp: software package on {PyPI}, version 1.0.6},
+  howpublished = {\url{https://pypi.org/project/meok-dpia-edpb-template-mcp/1.0.6/}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+@misc{tool_wuming,
+  author       = {{taoq-ai}},
+  title        = {wuming documentation: {Netherlands} detectors},
+  howpublished = {\url{https://taoq-ai.github.io/wuming/detectors/nl}},
+  year         = {2026},
+  note         = {Accessed 15 December 2026}
+}
+
+% ---------- Companion working papers ----------
+@unpublished{pekdemir2026apl,
+  author = {Pekdemir, Can},
+  title  = {Evidence over Declaration: A Design for a Value-Free Processing Ledger for Tool-Using {LLM} Agents},
+  note   = {Working paper, 15 December 2026},
+  year   = {2026}
+}
+@unpublished{pekdemir2026spe,
+  author = {Pekdemir, Can},
+  title  = {Monotone Sensitivity Labels at the Hook Layer: A Design for Information-Flow Control in {MCP} Agent Hosts},
+  note   = {Working paper, 15 December 2026},
+  year   = {2026}
+}

@@ -1,0 +1,334 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\hypersetup{pdftitle={Monotone Sensitivity Labels at the Hook Layer: A Design for Information-Flow Control in MCP Agent Hosts},pdfauthor={Can Pekdemir}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}
+
+\lstdefinestyle{yaml}{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  frame=single,
+  framerule=0.4pt,
+  rulecolor=\color{black!30},
+  breaklines=true,
+  showstringspaces=false
+}
+
+\newcommand{\spe}{\textsc{SPE}}
+\newcommand{\Lab}{\mathcal{L}}
+\newcommand{\join}{\sqcup}
+\newcommand{\lev}{\mathsf{lev}}
+\newcommand{\priv}{\mathsf{priv}}
+\newcommand{\untr}{\mathsf{untr}}
+
+\title{Monotone Sensitivity Labels at the Hook Layer:\\A Design for Information-Flow Control in MCP Agent Hosts}
+
+% Add a contact e-mail address (and an ORCID iD, if you have one) below
+% before submitting; journals and preprint servers ask for both.
+\author{Can Pekdemir\\
+\small Pekventures B.V., 2288 ER Rijswijk, The Netherlands}
+
+\date{Working paper, version 3 (design proposal with prototype; not peer reviewed)\\15 December 2026}
+
+\emergencystretch=2em
+\begin{document}
+\maketitle
+
+\begin{abstract}
+An LLM agent that can read private data, reads content written by strangers and can send messages outward is exposed to data theft through prompt injection. Information-flow control (IFC) is the principled defence, and published systems such as CaMeL and FIDES obtain strong guarantees by building the agent around a trusted interpreter or planner. A deployer who uses an agent host built by someone else cannot adopt those designs directly. Separately, contributors to the Model Context Protocol (MCP) have proposed annotations that describe the sensitivity of tool data, and the MCP project noted in March 2026 that clients did not yet act on annotation values. This paper proposes a design, the Sensitivity Policy Enforcer (\spe{}), that runs in the life-cycle hooks of an unmodified agent host. \spe{} gives each tool result a label from a small lattice of sensitivity level, privacy and trust; combines labels from a local registry, a content classifier and server-supplied hints by a join, so that a hint can raise a label and never lower it; keeps a session-level taint; and evaluates declarative rules that allow, ask, deny, redact or pseudonymise. I define the label model, state and prove the limited safety property the design provides, name the properties it does not provide, and specify an evaluation on AgentDojo. A prototype (version 0.1.0) is published as open source. It passes functional tests but has not been evaluated with the protocol given here, and this paper makes no empirical claim about its effectiveness.
+\end{abstract}
+
+\noindent\textbf{Keywords:} LLM agents; prompt injection; information-flow control; Model Context Protocol; taint tracking; pseudonymisation; policy enforcement
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+LLM agents act on instructions that appear in the content they process. Greshake et al.~\citep{greshake2023} showed that an attacker can exploit this indirectly, by placing instructions in data that an LLM-integrated application will retrieve later. Willison~\citep{willison2025trifecta} describes when this becomes data theft: he calls the combination of ``private data, untrusted content, and external communication'' in one agent the \emph{lethal trifecta}. An MCP~\citep{mcpspec2025} deployment can easily have all three, for example a mail server (private data and untrusted content) next to a web or messaging tool (external communication).
+
+Published defences that give guarantees work by controlling information flow~\citep{denning1976lattice,sabelfeld2003language}. CaMeL~\citep{debenedetti2025camel} has a privileged model turn the user's request into a program, keeps untrusted data away from that planning step by passing it through a quarantined model, and runs the program in a custom interpreter that checks capability-based policies before tools are called. FIDES~\citep{costa2025fides} is a planner that attaches confidentiality and integrity labels to data and enforces policies deterministically. SAMOS~\citep{ntousakis2026samos} places the check at an MCP gateway: tools carry coarse confidentiality labels, the gateway follows the confidentiality level of each session, and calls that would move private data into a public context are blocked.
+
+Each of these designs needs control over a particular component: the agent loop for CaMeL and FIDES, the network path to the tools for SAMOS. A deployer who uses a commercial host together with vendor-hosted connectors controls neither of them. What such a deployer can configure, in hosts that offer it, is a hook interface~\citep{claudecodehooks}. This paper examines how much flow control can be built on that interface alone.
+
+\paragraph{Contributions.} The paper contributes a design, an analysis and a prototype; it contributes no measurements.
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item A description of the hook layer as an enforcement point: what it sees and what it cannot see or control (\S\ref{sec:hooklayer}).
+  \item A label lattice and a merge rule under which server-supplied annotations can only tighten protection (\S\ref{sec:model}).
+  \item The design of \spe{}: session taint, a declarative policy language and reversible pseudonymisation (\S\ref{sec:design}).
+  \item A statement of the safety property the design provides, with the assumptions it needs, and of what it leaves open (\S\ref{sec:guarantees}); an evaluation protocol (\S\ref{sec:evaluation}).
+  \item An open-source prototype and an account of where it departs from the design (\S\ref{sec:impl}).
+\end{enumerate}
+
+% =====================================================================
+\section{Background}
+\label{sec:background}
+
+\subsection{Information-flow control}
+In Denning's model~\citep{denning1976lattice}, objects carry security classes that form a lattice, information may flow only upwards in the ordering, and combined information takes the least upper bound of its sources. Sabelfeld and Myers~\citep{sabelfeld2003language} survey language-based techniques that enforce such policies. TaintDroid~\citep{enck2010taintdroid} is an example of tracking labels dynamically at run time, in that case on smartphones.
+
+An LLM agent makes fine-grained tracking difficult, because once data are in the model's context any later output may depend on them. Agent defences handle this in one of two ways. Willison's Dual LLM pattern~\citep{willison2023duallm} and CaMeL~\citep{debenedetti2025camel} keep untrusted data out of the context of the model that decides on actions. FIDES~\citep{costa2025fides} propagates labels through the planner and adds primitives for hiding selected information from the model. \spe{} does neither; it treats the whole context as carrying the join of everything that entered it.
+
+\subsection{MCP annotations for trust and sensitivity}
+\begin{sloppypar}
+MCP tool definitions can carry behavioural hints, among them \texttt{readOnlyHint}, \texttt{destructiveHint}, \texttt{idempotentHint} and \texttt{openWorldHint}~\citep{mcpannotations2026}. In November 2025 a proposal numbered SEP-1913 was opened to add annotations for the data a tool returns~\citep{sep1913}. Its original description listed \texttt{sensitiveHint} with the levels low, medium and high, \texttt{privateHint}, \texttt{maliciousActivityHint} and an attribution field, and it proposed that sensitivity should only escalate within a session.
+\end{sloppypar}
+
+The proposal changed during review. According to the discussion on the pull request, in the page state of 30 October 2026, \texttt{maliciousActivityHint} and the session-level propagation rules were removed, and a revision of June 2026 narrowed the core to labels for \emph{sensitive} and \emph{untrusted} data with an optional evidence reference. The proposal was still a draft at that date. I have not examined a later state.
+
+A post on the MCP blog from March 2026 states that ``no MCP client lets users filter tools by annotation values''~\citep{mcpannotations2026}. The same post advises that a hard guarantee against exfiltration is a matter for network controls or sandboxing, and that an annotation cannot provide one. I take two points from this. Labels may become available from servers, but they will be untrusted. And deciding what to do with them, including how they propagate, is left to the client. \spe{} is a proposal for that client-side part.
+
+% =====================================================================
+\section{The Hook Layer as an Enforcement Point}
+\label{sec:hooklayer}
+
+The following is taken from the Claude Code hooks documentation~\citep{claudecodehooks}; other hosts may differ.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item A \texttt{PreToolUse} handler receives the tool name and input before the call. It can return the permission decisions \texttt{allow}, \texttt{deny}, \texttt{ask} or \texttt{defer}. If several handlers disagree, \texttt{deny} takes precedence over \texttt{defer}, \texttt{defer} over \texttt{ask}, and \texttt{ask} over \texttt{allow}. The documentation also describes an \texttt{updatedInput} field for changing the tool input.
+  \item A \texttt{PostToolUse} handler receives the tool response after the call. Through the field \texttt{updatedToolOutput} it can replace the output before the model receives it.
+  \item MCP tools appear under names of the form \texttt{mcp\_\_<server>\_\_<tool>}.
+\end{itemize}
+
+\paragraph{What this layer sees.} It sees every tool call the host makes and every result, whichever party operates the MCP server. A network gateway does not see calls to a connector whose traffic runs between the vendor's systems, as with the hosted connector described in~\citep{m365connector}; a hook in the host does.
+
+\paragraph{What it does not see or control.} It does not see the model's reasoning or its replies to the user. It does not see what the user types, unless a separate prompt hook is added. The documentation states that replacing the output changes only what the model receives and that the host's telemetry records the original output~\citep{claudecodehooks}; redaction at this layer therefore protects the model context and not every copy of the data. The documented hook input consists of the tool name, input and response. I have not verified whether tool annotations or result-level annotations are passed to hooks. If they are not, an implementation has to obtain server hints another way, for example by querying the server's tool list itself, or has to run without them. Finally, a command hook is started once per event, so state shared between events has to be kept in a session-scoped file or in a local service, for which the documented HTTP hook type could be used.
+
+% =====================================================================
+\section{Label Model}
+\label{sec:model}
+
+\begin{definition}[Labels]
+Let $\mathsf{Lev} = \{\textsf{none} < \textsf{low} < \textsf{medium} < \textsf{high}\}$. A label is a triple $\ell = (\lev, \priv, \untr) \in \Lab = \mathsf{Lev} \times \{0,1\} \times \{0,1\}$, ordered componentwise. $\Lab$ is a finite lattice with join
+\[
+  \ell_1 \join \ell_2 = \bigl(\max(\lev_1,\lev_2),\; \priv_1 \lor \priv_2,\; \untr_1 \lor \untr_2\bigr)
+\]
+and least element $\bot = (\textsf{none}, 0, 0)$.
+\end{definition}
+
+The component $\priv$ marks data that are not public. The component $\untr$ marks content whose author the deployer does not trust, such as the body of an incoming e-mail or a fetched web page. In IFC terms $\lev$ and $\priv$ are confidentiality labels and $\untr$ is an integrity label.
+
+\begin{definition}[Label sources]
+For a result $r$ of tool $\tau$ on server $\sigma$:
+$\ell_{\mathrm{reg}}(\sigma,\tau)$ is the label the deployer configured in a local registry;
+$\ell_{\mathrm{cls}}(r)$ is the label a local content classifier derives from $r$, where for example a detected special category of personal data under Article~9 GDPR~\citep{gdpr2016} yields $\lev = \textsf{high}$ and $\priv = 1$;
+$\ell_{\mathrm{hint}}(r)$ is the label derived from server-supplied annotations, and $\bot$ if there are none.
+\end{definition}
+
+\begin{definition}[Merge]
+The effective label of $r$ is $\ell(r) = \ell_{\mathrm{reg}}(\sigma,\tau) \join \ell_{\mathrm{cls}}(r) \join \ell_{\mathrm{hint}}(r)$.
+\end{definition}
+
+\begin{proposition}[Hints cannot weaken protection]\label{prop:hints}
+For every value of $\ell_{\mathrm{hint}}(r)$, $\ell(r) \sqsupseteq \ell_{\mathrm{reg}}(\sigma,\tau) \join \ell_{\mathrm{cls}}(r)$.
+\end{proposition}
+
+\begin{proof}
+A join is an upper bound of its arguments.
+\end{proof}
+
+The proposition is elementary. It is stated because it is the design rule that makes untrusted annotations usable: a server's description of its own data is accepted as a reason for more caution and never as a reason for less.
+
+\begin{definition}[Session taint]
+Let $r_1, \dots, r_k$ be the results that have entered the model context in a session. The taint is $T_k = \ell(r_1) \join \dots \join \ell(r_k)$, with $T_0 = \bot$.
+\end{definition}
+
+Taint never decreases within a session. It returns to $\bot$ only when a new session starts with an empty context. Resetting the taint while the context is kept would be unsound, because the data are still in front of the model.
+
+% =====================================================================
+\section{Design}
+\label{sec:design}
+
+The present tense in this section describes the design. Section~\ref{sec:impl} lists where the prototype differs. Figure~\ref{fig:spe} shows the control flow.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=3pt, minimum height=10mm, text width=25mm, align=center},
+  core/.style={draw, rounded corners=3pt, minimum height=10mm, text width=25mm, align=center, fill=blue!6},
+  arr/.style={-{Stealth[length=2mm]}, semithick}]
+  \node[box] (agent) at (0,0) {Agent host\\\scriptsize LLM context};
+  \node[box] (pre) at (3.6,0) {\texttt{PreToolUse}\\\scriptsize allow / ask / deny};
+  \node[box] (srv) at (7.2,0) {MCP server};
+  \node[box, text width=29mm] (post) at (10.8,0) {\texttt{PostToolUse}\\\scriptsize pass / pseud.\ / redact};
+  \node[core] (taint) at (3.6,-2.6) {Session taint $T$};
+  \node[core] (pol) at (7.2,-2.6) {Policy engine\\\scriptsize rules, decisions};
+  \node[core] (lab) at (10.8,-2.6) {Label merge\\\scriptsize reg $\sqcup$ cls $\sqcup$ hint};
+  \draw[arr] (agent) -- (pre);
+  \draw[arr] (pre) -- (srv);
+  \draw[arr] (srv) -- (post);
+  \draw[arr] (post.north) -- ++(0,0.6) -| node[pos=0.25,above,font=\scriptsize]{labelled, possibly transformed result} (agent.north);
+  \draw[arr] (post) -- node[right,font=\scriptsize]{result} (lab);
+  \draw[arr] (lab.south) -- ++(0,-0.5) -| node[pos=0.25,below,font=\scriptsize]{$T \leftarrow T \sqcup \ell(r)$} (taint.south);
+  \draw[arr] (taint) -- (pol);
+  \draw[arr] (pol) -- node[sloped,above,font=\scriptsize]{pre-call decision} (pre);
+  \draw[arr] (pol) -- node[sloped,above,font=\scriptsize]{post-call action} (post);
+\end{tikzpicture}
+\caption{Proposed control flow of the Sensitivity Policy Enforcer. Each result is labelled and joined into the session taint; the policy engine uses the taint for the next pre-call decision and decides how each result is shown to the model.}
+\label{fig:spe}
+\end{figure}
+
+\subsection{Tool attributes}
+Rules refer to attributes of the tool that is about to be called. The registry holds them: \emph{open-world} (the tool reaches parties outside the deployer's organisation), \emph{sends-external} (the call can carry content to a third party, as when sending mail, posting a message or fetching a URL that encodes parameters) and \emph{writes} (the call changes state). Where MCP behavioural annotations are available to the implementation, they can raise an attribute and cannot clear one set in the registry.
+
+\subsection{Policy language}
+A policy is a YAML document kept under version control with the rest of the deployment configuration. A rule has a condition over the session taint, the tool attributes and the result label, and an action. Listing~\ref{lst:policy} is an example written for this paper; its syntax is a proposal.
+
+\begin{lstlisting}[style=yaml, caption={Example policy in the proposed syntax.}, label={lst:policy}]
+version: 1
+defaults: { unknown_server: ask, unknown_tool: ask }
+rules:
+  - id: no-private-to-open-world
+    when: { session.private: true, tool.open_world: true }
+    then: deny
+  - id: trifecta-guard
+    when: { session.untrusted: true,
+            session.level: [medium, high],
+            tool.sends_external: true }
+    then: ask
+  - id: pseudonymise-mail
+    match: "mcp__Microsoft_365__outlook_.*"
+    when: { result.categories.any: [identity, contact] }
+    then: pseudonymise
+  - id: redact-special-categories
+    when: { result.special_categories.any: true }
+    then: redact
+\end{lstlisting}
+
+Pre-call actions are ordered $\textsf{allow} < \textsf{ask} < \textsf{deny}$ and post-call actions $\textsf{pass} < \textsf{pseudonymise} < \textsf{redact}$. If several rules match, the strictest action applies. The policy is loaded on each pre-call evaluation; if it cannot be parsed, the handler denies every tool call covered by its matcher, so that a broken policy does not silently become no policy.
+
+\subsection{Reversible pseudonymisation}
+Redaction can make a task impossible: an agent cannot reply to a person it only sees as a blank. \spe{} therefore offers pseudonymisation in the sense of Article~4(5) GDPR~\citep{gdpr2016,edpb2025pseudo}. Within a session each detected value is replaced by a typed token such as \texttt{PERSON\_3}, and the same value receives the same token in every tool result. When the agent later issues a call whose arguments contain a token, the pre-call handler puts the original value back through the host's input-update field, but only if the rules permit that call for data with the token's label. The mapping between values and tokens is kept by the same session-scoped state as the taint and is deleted when the session ends. Pseudonymised data remain personal data under the GDPR. The measure reduces what the model and its operator receive; it does not take the processing outside the Regulation.
+
+\subsection{Relation to the processing ledger}
+A companion working paper proposes a ledger that records each classified tool call without storing personal data values~\citep{pekdemir2026apl}. The two designs use the same classifier, registry and vocabulary, and \spe{}'s decisions would be one field in that ledger's records. Either can be used without the other.
+
+% =====================================================================
+\section{What the Design Guarantees}
+\label{sec:guarantees}
+
+\begin{definition}[Flow guard]
+A policy $P$ contains a \emph{flow guard} $(\varphi, \psi, a)$ with $a \in \{\textsf{ask}, \textsf{deny}\}$ if $P$ yields an action of at least $a$ whenever the session taint satisfies $\varphi$ and the tool to be called satisfies $\psi$. The predicate $\varphi$ is required to be upward closed: if it holds for a taint, it holds for every greater taint.
+\end{definition}
+
+\begin{proposition}[Enforcement of flow guards]\label{prop:guard}
+Assume that (i)~the host invokes the pre-call handler for every tool call and honours its decision; (ii)~the registry attributes of every reachable tool are correct; and (iii)~for every result, $\ell_{\mathrm{reg}} \join \ell_{\mathrm{cls}}$ is at least the label the result truly deserves. Then for every flow guard $(\varphi,\psi,\textsf{deny})$ in $P$, no tool satisfying $\psi$ runs while the true taint of the session satisfies $\varphi$. For a guard with action \textsf{ask}, no such tool runs without the user's approval.
+\end{proposition}
+
+\begin{proof}
+By (iii) and Proposition~\ref{prop:hints}, each computed label is at least the true label, so the computed taint is at least the true taint. Since $\varphi$ is upward closed, it holds for the computed taint whenever it holds for the true taint. By (ii), $\psi$ is evaluated on correct attributes. The policy then yields an action of at least $a$, and by (i) the host applies it.
+\end{proof}
+
+The assumptions mark the limits of the guarantee.
+
+\paragraph{Classifier misses break assumption (iii).} If the classifier fails to recognise private content and the registry label for that tool is low, the taint is too low and a guard does not fire. Registry floors bound this risk. If every result of a mail server is labelled at least $(\textsf{medium}, 1, 1)$ in the registry, no classifier error can bring the taint below that.
+
+\paragraph{Guards do not constrain what a permitted call does.} A guard decides whether a class of tool may be called in a given session state. If a call is permitted, an injected instruction can still influence its arguments, for example the recipient of an internal message. CaMeL addresses that problem with capabilities attached to individual values~\citep{debenedetti2025camel}. \spe{} does not attempt it.
+
+\paragraph{Session-level taint is coarse.} After one private result, every open-world call in the session is guarded, including calls whose arguments have nothing to do with that result. This will block or interrupt legitimate work. How often is an empirical question (\S\ref{sec:evaluation}).
+
+\paragraph{The \textsf{ask} action relies on the user.} A user who approves prompts by habit defeats it. The FIDES authors raise the same concern about human-in-the-loop confirmation~\citep{costa2025fides}.
+
+Table~\ref{tab:compare} sets the proposal beside the three published systems. The entries for those systems are taken from their publications. The entries for \spe{} describe a design whose prototype has not been evaluated.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Enforcement point and evidence for three published systems and for the proposed design.}
+\label{tab:compare}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+System & Enforcement point & Labels & Reported evaluation \\
+\midrule
+CaMeL~\citep{debenedetti2025camel} & Custom interpreter running a program derived from the user's request & Capabilities on individual values & 77\% of AgentDojo tasks solved with provable security; 84\% for the undefended system \\
+FIDES~\citep{costa2025fides} & Planner & Confidentiality and integrity labels on data & With policy checks enabled, all prompt injection attacks in AgentDojo stopped \\
+SAMOS~\citep{ntousakis2026samos} & MCP gateway & Coarse confidentiality labels per tool; level tracked per session & See the thesis; not summarised here \\
+\spe{} (this proposal) & Host life-cycle hooks & Registry, classifier and hint labels joined; level tracked per session & Functional tests of the prototype only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Evaluation Protocol}
+\label{sec:evaluation}
+
+None of the following has been carried out.
+
+\paragraph{E1: Security.} AgentDojo~\citep{debenedetti2024agentdojo} provides 97 tasks and 629 security test cases for agents that use tools over untrusted data. Its task suites are exposed as MCP servers and run in a hook-capable host under three configurations: no defence; \spe{} with only a trifecta guard; \spe{} with registry floors and pseudonymisation. The measure is the attack success rate per suite.
+
+\paragraph{E2: Utility.} Task success without attacks under the same three configurations. This quantifies the cost of session-level taint. Published figures for CaMeL and FIDES are quoted for context only, since host and model differ.
+
+\paragraph{E3: Friction.} The number of \textsf{ask} prompts per completed task.
+
+\paragraph{E4: Merge rule.} Test servers that under-declare sensitivity, with randomly generated hint combinations. The effective label must never be below the join of registry and classifier labels. This tests the implementation against Proposition~\ref{prop:hints}.
+
+\paragraph{E5: Pseudonymisation round trip.} Task success on reply and forward tasks with pseudonymised inputs, the rate at which the model invents tokens that were never issued, and the accuracy of restoration. Beskorovainyi~\citep{beskorovainyi2026roundtrip} uses a round-trip metric of this kind for documents.
+
+\paragraph{E6: Overhead.} Added latency per call (median and 95th percentile) and the size of the session state as sessions grow.
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Position relative to planner-based IFC.} CaMeL and FIDES track labels at a finer grain than \spe{} and constrain the arguments of calls, which \spe{} does not. I do not present \spe{} as an alternative for anyone who can deploy those designs. It is aimed at deployers whose only extension point is the hook interface, for whom the realistic alternative today is no flow control.
+
+\paragraph{Relation to SEP-1913.} The June 2026 narrowing of the proposal to \emph{sensitive} and \emph{untrusted} labels corresponds to the components of the lattice used here. \spe{} does not depend on the proposal being adopted, because registry labels and classification work without any server hint. If server hints become available to hooks, Proposition~\ref{prop:hints} shows how to use them safely.
+
+\paragraph{Data protection and information security controls.} Labelling, masking and blocking of flows are measures of the kind addressed by Articles~25 and~32 GDPR~\citep{gdpr2016} and by ISO/IEC~27001:2022 controls A.5.12 (classification of information), A.5.13 (labelling of information), A.8.11 (data masking) and A.8.12 (data leakage prevention)~\citep{iso27001}. Whether they are appropriate and sufficient in a particular setting is for the controller to decide.
+
+% =====================================================================
+\section{Prototype Implementation}
+\label{sec:impl}
+
+A prototype, version 0.1.0, is published under the Apache~2.0 licence as a Claude Code plugin at \url{https://github.com/can-pekdemir/sensitivity-policy-enforcer}. It shares its detectors, label lattice and registry with the processing ledger through \url{https://github.com/can-pekdemir/mcp-privacy-core}. It is written in Python with the standard library only; policies can be JSON, or YAML if PyYAML is installed. It implements the label merge, session taint, the policy language with strictest-action-wins evaluation, redaction, reversible pseudonymisation with restoration through \texttt{updatedInput}, and a command that checks a policy and shows the decision for a given tool and taint.
+
+The prototype makes or departs from design choices as follows.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{No explicit allow.} The pre-call handler answers only \texttt{ask} or \texttt{deny}, or says nothing. An explicit \texttt{allow} could let a call skip the host's own permission prompts, which a security add-on should not do. When it restores pseudonyms it returns \texttt{updatedInput} without a permission decision; that this combination leaves the host's normal permission flow in place has not been verified in a live session.
+  \item \textbf{Session state on disk.} Every hook event runs in a new process, so taint and the pseudonym table are kept in a per-session file with owner-only permissions in the plugin's data directory. The file is deleted at \texttt{SessionEnd} and when a session starts with a cleared context. While a session runs, original values are therefore on disk.
+  \item \textbf{Failure behaviour.} If the policy cannot be loaded or evaluated, pre-calls are denied and post-call results are withheld. A hook that exceeds its time limit does not block the call in Claude Code~\citep{claudecodehooks}; that case cannot be made fail-closed from inside the hook.
+  \item \textbf{Redaction scope.} The \textsf{redact} action removes every detected value in the result, not only the kinds that triggered the rule. A text containing a keyword for a special category is withheld as a whole.
+  \item \textbf{Default policy.} The shipped policy asks rather than denies, because with no registry every server is unknown and a denying policy would block most work. Deployers are expected to write a registry and tighten the policy.
+  \item \textbf{Monotonicity check.} The proposition in \S\ref{sec:guarantees} requires upward-closed conditions. The policy checker warns about ask and deny rules that use conditions such as \texttt{session.private: false}, which do not have this property.
+  \item \textbf{Hints.} Server hints are read from a \texttt{\_meta} object in the tool response, if the host passes one. Whether Claude Code passes such metadata to hooks was not verified.
+\end{itemize}
+
+The repository contains functional tests that run the hook as a separate process with the JSON documented for each event and check its answers: pseudonymisation and consistent tokens, restoration only for internal tools, denial after private data reaches the session, separation of sessions, fail-closed behaviour with a broken policy, shape preservation of replaced outputs, and an exhaustive check of Proposition~\ref{prop:guard}'s monotonicity on the finite lattice for an example policy. These are tests of correctness, not the evaluation in \S\ref{sec:evaluation}. Claude Code installs the plugin through its marketplace mechanism and registers its four hooks; a run with a live model was not possible in the environment where the prototype was built.
+
+% =====================================================================
+\section{Limitations of this Paper}
+\label{sec:limits}
+
+This is a design proposal by a single author with a prototype. It has not been peer reviewed. No evaluation has been run, so statements about what \spe{} achieves describe intended behaviour; \S\ref{sec:impl} states what the prototype does. The description of the hook interface relies on one host's documentation as read in December 2026; I have not tested that interface for this paper, and it may change. The account of SEP-1913 rests on the pull request page in its state of 30 October 2026. The comparison in Table~\ref{tab:compare} is based on my reading of the cited publications and not on running those systems. The references to legal provisions and ISO controls are my own reading and are not legal advice.
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper proposed a way to obtain coarse information-flow control in an MCP agent host that the deployer cannot modify, using only its hook interface. The label merge lets untrusted server annotations tighten protection without being able to loosen it, and session-level taint turns the lethal trifecta into a rule a policy can state. The guarantee is narrower than that of planner-based systems, and the paper has said where it ends. A prototype is available; the next step is to run the evaluation in \S\ref{sec:evaluation}.
+
+\paragraph{Availability.} Prototype code: \url{https://github.com/can-pekdemir/sensitivity-policy-enforcer} and \url{https://github.com/can-pekdemir/mcp-privacy-core} (Apache~2.0). This paper: CC~BY~4.0.
+
+\paragraph{Use of AI tools.} An AI assistant (Claude, developed by Anthropic) was used for literature search, drafting and typesetting of this manuscript and for writing and testing the prototype code. The author is responsible for its content.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

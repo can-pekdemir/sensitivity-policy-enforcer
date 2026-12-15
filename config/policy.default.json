@@ -1,0 +1,39 @@
+{
+  "$comment": "Default policy of the Sensitivity Policy Enforcer. It asks rather than denies, so that it is usable before you have written a registry. Copy it to <project>/.mcp-privacy/policy.json and tighten it (see examples/). Unknown servers count as open-world and able to send data out (see registry.default.json).",
+  "version": 1,
+  "defaults": {
+    "unknown_server": "allow",
+    "restore_tokens": "internal-only"
+  },
+  "rules": [
+    {
+      "id": "trifecta-guard",
+      "$comment": "Private data plus untrusted content in the session plus a tool that can send data out: the lethal trifecta. Ask the user before every such call.",
+      "when": {
+        "session.private": true,
+        "session.untrusted": true,
+        "session.level_at_least": "medium",
+        "tool.sends_external": true
+      },
+      "then": "ask"
+    },
+    {
+      "id": "redact-special-categories",
+      "when": {
+        "result.special_categories.any": true
+      },
+      "then": "redact"
+    },
+    {
+      "id": "redact-national-ids-and-cards",
+      "when": {
+        "result.kinds.any": [
+          "bsn",
+          "tckn",
+          "card"
+        ]
+      },
+      "then": "redact"
+    }
+  ]
+}
