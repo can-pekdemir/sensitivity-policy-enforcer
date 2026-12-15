@@ -14,7 +14,7 @@ It puts a **label** on everything that MCP tool calls bring into a session (sens
 
 ## Install
 
-Requirements: Claude Code, `python3` (3.9 or newer) on your `PATH`, Linux or macOS. No Python packages are needed (PyYAML only if you write policies in YAML).
+Requirements: Claude Code, `python3` (3.10 or newer) on your `PATH`, Linux or macOS. No Python packages are needed (PyYAML only if you write policies in YAML).
 
 In Claude Code:
 

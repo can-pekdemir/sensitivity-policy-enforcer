@@ -7,7 +7,7 @@ Thank you for your interest. Issues and pull requests are welcome.
   Use invented values (for example `jan.jansen@example.nl`, the test IBAN
   `NL91ABNA0417164300`).
 * **Tests.** Run `python3 -m pytest` before opening a pull request, and add tests
-  for new behaviour. The tests must pass on Python 3.9 to 3.13.
+  for new behaviour. The tests must pass on Python 3.10 to 3.13.
 * **Standard library only** in the core code paths. Optional dependencies
   (PyYAML, Presidio) must stay optional.
 * **Licence.** By contributing you agree that your contribution is licensed
