@@ -143,7 +143,7 @@ The tests run the real hook script as a subprocess and check its JSON answers. T
 
 ### Papers and documents
 
-- Paper: [`paper/monotone-sensitivity-labels.pdf`](paper/monotone-sensitivity-labels.pdf). Can Pekdemir, *Monotone Sensitivity Labels at the Hook Layer: A Design for Information-Flow Control in MCP Agent Hosts*, working paper v3, 2026.
+- Paper: [`paper/monotone-sensitivity-labels.pdf`](paper/monotone-sensitivity-labels.pdf). Can Pekdemir, *Monotone Sensitivity Labels at the Hook Layer: A Design for Information-Flow Control in MCP Agent Hosts*, Pekventures Working Paper No. 2026-01, version 3, 2026. Also on the [Pekventures Research website](https://pekventures.com/research/monotone-sensitivity-labels/), with APA and BibTeX citations.
 - Companion: [Agent Processing Ledger](https://github.com/can-pekdemir/agent-processing-ledger).
 - Shared library: [mcp-privacy-core](https://github.com/can-pekdemir/mcp-privacy-core) (vendored here in `src/mcp_privacy_core/`).
 

@@ -1,7 +1,7 @@
 {
   "name": "sensitivity-policy-enforcer",
   "description": "Marketplace containing the Sensitivity Policy Enforcer plugin (experimental prototype).",
-  "owner": { "name": "Can Pekdemir (Pekventures B.V.)", "url": "https://www.pekventures.com" },
+  "owner": { "name": "Can Pekdemir (Pekventures B.V.)", "url": "https://pekventures.com" },
   "plugins": [
     {
       "name": "sensitivity-policy-enforcer",

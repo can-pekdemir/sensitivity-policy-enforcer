@@ -15,18 +15,21 @@ authors:
     city: Rijswijk
     post-code: "2288 ER"
     country: NL
-    website: "https://www.pekventures.com"
+    website: "https://pekventures.com"
 preferred-citation:
   type: report
   title: "Monotone Sensitivity Labels at the Hook Layer: A Design for Information-Flow Control in MCP Agent Hosts"
   status: preprint
   year: 2026
+  month: 12
   institution:
     name: "Pekventures B.V."
     city: Rijswijk
     country: NL
+  collection-title: "Pekventures Working Paper Series"
+  number: "2026-01"
   notes: "Working paper, version 3, not peer reviewed."
-  url: "https://github.com/can-pekdemir/sensitivity-policy-enforcer/blob/main/paper/"
+  url: "https://pekventures.com/research/monotone-sensitivity-labels/"
   authors:
     - family-names: Pekdemir
       given-names: Can
