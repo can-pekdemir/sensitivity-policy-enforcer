@@ -1,0 +1,353 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[most]{tcolorbox}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\hypersetup{pdftitle={Labels That Only Go Up: Stopping AI Assistants From Leaking Private Data},pdfauthor={Can Pekdemir}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}
+
+\lstdefinestyle{yaml}{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  frame=single,
+  framerule=0.4pt,
+  rulecolor=\color{black!30},
+  breaklines=true,
+  showstringspaces=false
+}
+
+\newtcolorbox{termbox}{colback=black!3,colframe=black!25,title=Key terms used in this paper,fonttitle=\bfseries\small,boxrule=0.5pt,arc=2pt}
+
+\newcommand{\spe}{the guard}
+\newcommand{\Spe}{The guard}
+\newcommand{\Lab}{\mathcal{L}}
+\newcommand{\join}{\sqcup}
+\newcommand{\lev}{\mathsf{lev}}
+\newcommand{\priv}{\mathsf{priv}}
+\newcommand{\untr}{\mathsf{untr}}
+
+\title{Labels That Only Go Up:\\Stopping AI Assistants From Leaking Private Data}
+
+% Add a contact e-mail address (and an ORCID iD, if you have one) below
+% before submitting; journals and preprint servers ask for both.
+\author{Can Pekdemir\\
+\small Pekventures B.V., 2288 ER Rijswijk, The Netherlands}
+
+\date{Pekventures Working Paper No.~2026-01, version 4, 16 December 2026\\
+\small Design proposal with prototype; not peer reviewed\\
+\url{https://pekventures.com/research/monotone-sensitivity-labels/}}
+
+\emergencystretch=2em
+\begin{document}
+\maketitle
+
+\begin{abstract}
+An AI assistant that can read private data, also reads text written by strangers, and can send things out, can be tricked into leaking that data. A stranger only has to hide an instruction in an email or web page; this is called \emph{prompt injection}. The proven way to prevent such leaks is to track where information came from and where it may go, an approach known as \emph{information-flow control}. Published systems such as CaMeL and FIDES do this well, but they require building the assistant in a special way. Organisations that use an assistant made by someone else cannot adopt them. Separately, the developers of the Model Context Protocol (MCP), a common standard for connecting assistants to tools, have proposed ways for tools to declare how sensitive their data are, but in March 2026 no assistant application acted on such declarations yet. This paper proposes a design, the Sensitivity Policy Enforcer, that works through \emph{hooks}: small programs that the assistant's application runs before and after each tool call, without changing the assistant itself. The guard gives every piece of incoming information a label (how sensitive, whether private, whether trustworthy), combines labels in a way that can make them stricter but never looser, remembers the strictest label seen in a conversation, and applies the organisation's own rules: allow, ask the user, refuse, black out, or replace personal data with placeholders. I define the labels precisely, prove the limited safety guarantee the design gives, state which guarantees it does not give, and describe how it should be tested. A first version of the software is published as open source. It passes its own tests but has not yet been evaluated against real attacks, and this paper makes no claims about how well it works.
+\end{abstract}
+
+\noindent\textbf{Keywords:} AI assistants; AI agents; prompt injection; information-flow control; Model Context Protocol; taint tracking; pseudonymisation; policy enforcement
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+AI assistants follow instructions that appear in the text they read. Greshake et al.~\citep{greshake2023} showed that attackers can exploit this from a distance: they place instructions in content, such as a web page, that an AI application will later read. Willison~\citep{willison2025trifecta} describes when this turns into data theft. He calls the combination of ``private data, untrusted content, and external communication'' in one assistant the \emph{lethal trifecta}. An assistant connected through MCP~\citep{mcpspec2025} easily has all three, for example a mailbox (private data, and untrusted emails) next to a web or messaging tool (a way to send things out).
+
+The published defences that give real guarantees all control how information flows~\citep{denning1976lattice,sabelfeld2003language}. CaMeL~\citep{debenedetti2025camel} lets a trusted AI model turn the user's request into a small program, keeps untrusted data away from that planning step by passing it through a separate, isolated model, and runs the program in its own interpreter, which checks rules before any tool is used. FIDES~\citep{costa2025fides} is a planner that attaches labels for confidentiality and trustworthiness to data and enforces rules strictly. SAMOS~\citep{ntousakis2026samos} puts the check in a separate service between the assistant and its tools (a \emph{gateway}): tools carry simple confidentiality labels, the gateway keeps track of each conversation's level, and calls that would move private data to a public place are blocked.
+
+Each of these designs needs control over one particular part: the assistant's own workings for CaMeL and FIDES, and the network route to the tools for SAMOS. An organisation that uses a commercial assistant together with connectors hosted by the vendor controls neither. What such an organisation can often set up is hooks~\citep{claudecodehooks}. This paper examines how much protection can be built with hooks alone.
+
+\begin{termbox}
+\small
+\textbf{AI assistant / agent:} an AI system that can carry out actions with tools, not only write text.
+\textbf{Tool call:} one action by the assistant, such as ``read an email'' or ``send a message''.
+\textbf{MCP server / connector:} a service that gives the assistant access to one system, such as email.
+\textbf{Hook:} a small program that the assistant's application runs automatically before or after each tool call.
+\textbf{Prompt injection:} a hidden instruction in content the assistant reads, written to make it do something its user did not ask for.
+\textbf{Label:} a short description attached to information: how sensitive it is, whether it is private, and whether its source is trusted.
+\textbf{Taint:} the strictest label of everything that has entered a conversation so far.
+\end{termbox}
+
+\paragraph{What this paper contributes.} It offers a design, an analysis of that design and a first software version. It does not report measurements.
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item A description of hooks as a place to enforce rules: what they can and cannot see or control (\S\ref{sec:hooklayer}).
+  \item A precise definition of labels, and a way of combining them under which a tool's own description of its data can only make protection stricter (\S\ref{sec:model}).
+  \item The design of the guard: the conversation's taint, a simple rule language, and placeholders for personal data that can be swapped back (\S\ref{sec:design}).
+  \item A statement of the safety guarantee the design gives, the conditions it depends on, and what it leaves open (\S\ref{sec:guarantees}), and a plan for testing it (\S\ref{sec:evaluation}).
+  \item An open-source first version, with a list of where it differs from the design (\S\ref{sec:impl}).
+\end{enumerate}
+
+% =====================================================================
+\section{Background}
+\label{sec:background}
+
+\subsection{Information-flow control}
+In Denning's classic model~\citep{denning1976lattice}, every piece of information has a security class. The classes are ordered from less to more restricted, information may only flow towards equal or more restricted places, and information combined from several sources gets the strictest class of its sources. Sabelfeld and Myers~\citep{sabelfeld2003language} give an overview of how programming languages can enforce such rules. TaintDroid~\citep{enck2010taintdroid} is an example of tracking labels while a program runs, in that case on smartphones.
+
+AI assistants make detailed tracking difficult. Once information is in front of the AI model, anything the model writes afterwards might depend on it. Defences deal with this in one of two ways. Willison's Dual LLM pattern~\citep{willison2023duallm} and CaMeL~\citep{debenedetti2025camel} keep untrusted data away from the model that decides on actions. FIDES~\citep{costa2025fides} tracks labels through its planner and can hide selected information from the model. The guard in this paper does neither. It simply treats the whole conversation as carrying the strictest label of everything that has entered it.
+
+\subsection{Proposals to let tools describe their data}
+\begin{sloppypar}
+MCP tool descriptions can already carry hints about behaviour, such as \texttt{readOnlyHint}, \texttt{destructiveHint}, \texttt{idempotentHint} and \texttt{openWorldHint}~\citep{mcpannotations2026}. In November 2025, a proposal numbered SEP-1913 was opened to add hints about the \emph{data} a tool returns~\citep{sep1913}. Its first version listed \texttt{sensitiveHint} with the levels low, medium and high, \texttt{privateHint}, \texttt{maliciousActivityHint} and a field for the source, and it proposed that sensitivity within a conversation should only ever increase.
+\end{sloppypar}
+
+The proposal changed during discussion. According to the pull request page as it stood on 30 October 2026, \texttt{maliciousActivityHint} and the rules for conversations were removed, and a revision from June 2026 reduced the core to labels for \emph{sensitive} and \emph{untrusted} data, with an optional reference to evidence. At that date the proposal was still a draft. I have not looked at later changes.
+
+A post on the MCP blog from March 2026 states that ``no MCP client lets users filter tools by annotation values''~\citep{mcpannotations2026}. The same post advises that a hard guarantee against data leaving requires network controls or isolation, which a hint cannot give. I take two points from this. Tools may start to describe their data, but those descriptions cannot be trusted. And it is left to the assistant's side to decide what to do with them. The guard is a proposal for that part.
+
+% =====================================================================
+\section{Hooks as a Place to Enforce Rules}
+\label{sec:hooklayer}
+
+The following comes from the Claude Code hooks documentation~\citep{claudecodehooks}; other applications may differ.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item The hook that runs \emph{before} a call (\texttt{PreToolUse}) receives the tool's name and input. It can answer \texttt{allow}, \texttt{deny}, \texttt{ask} or \texttt{defer}. When several hooks disagree, \texttt{deny} wins over \texttt{defer}, \texttt{defer} over \texttt{ask}, and \texttt{ask} over \texttt{allow}. It can also change the tool's input, through a field called \texttt{updatedInput}.
+  \item The hook that runs \emph{after} a call (\texttt{PostToolUse}) receives the tool's result. Through a field called \texttt{updatedToolOutput} it can replace the result before the AI model sees it.
+  \item MCP tools appear under names of the form \texttt{mcp\_\_<server>\_\_<tool>}.
+\end{itemize}
+
+\paragraph{What hooks see.} Every tool call the application makes and every result, whoever runs the connector. A gateway does not see calls to a connector whose traffic runs entirely between the vendor's own systems, as with the hosted connector described in~\citep{m365connector}; a hook inside the application does.
+
+\paragraph{What hooks do not see or control.} They do not see the model's reasoning or its replies to the user. They do not see what the user types, unless a separate hook for that is added. According to the documentation, replacing a result only changes what the model receives; the application's own usage logs still record the original~\citep{claudecodehooks}. Blacking out data with a hook therefore protects what the model sees, not every copy of the data. The documented hook input contains the tool's name, input and result. I have not checked whether tools' data descriptions are passed to hooks. If they are not, the guard has to obtain them another way, for example by asking the connector for its list of tools, or do without them. Finally, each hook run is a separate program start, so information that must be remembered between runs has to be kept in a file for the conversation or in a local service.
+
+% =====================================================================
+\section{Labels}
+\label{sec:model}
+
+This section defines the labels precisely. A separate companion text, \emph{The Mathematics of the Sensitivity Policy Enforcer, Explained Simply}, explains every formula below with worked examples.
+
+\begin{definition}[Labels]
+There are four sensitivity levels in order: $\mathsf{Lev} = \{\textsf{none} < \textsf{low} < \textsf{medium} < \textsf{high}\}$. A label is a list of three answers, $\ell = (\lev, \priv, \untr)$: a level, whether the information is private (1 for yes, 0 for no), and whether its source is untrusted (1 or 0). The set of all labels is $\Lab = \mathsf{Lev} \times \{0,1\} \times \{0,1\}$ (16 labels in total). One label is \emph{at most as strict as} another, written $\ell_1 \sqsubseteq \ell_2$, if each of its three answers is lower than or equal to the matching answer of the other. Two labels are combined (\emph{joined}) by taking the larger value of each part:
+\[
+  \ell_1 \join \ell_2 = \bigl(\max(\lev_1,\lev_2),\; \priv_1 \lor \priv_2,\; \untr_1 \lor \untr_2\bigr).
+\]
+The lowest label is $\bot = (\textsf{none}, 0, 0)$. (Mathematically, these labels form a finite \emph{lattice}.)
+\end{definition}
+
+\emph{Private} marks information that is not public. \emph{Untrusted} marks content whose author the organisation does not trust, such as an incoming email or a web page. In information-flow terms, level and private describe confidentiality, and untrusted describes trustworthiness.
+
+\begin{definition}[Where a label comes from]
+For a result $r$ of tool $\tau$ on connector $\sigma$, there are three sources:
+$\ell_{\mathrm{reg}}(\sigma,\tau)$, the minimum label the organisation set for this tool in its own list of connectors (the \emph{registry});
+$\ell_{\mathrm{cls}}(r)$, the label that a local content check derives from $r$ (for example, finding one of the \emph{special categories} of personal data that the GDPR protects extra strongly, such as health data~\citep{gdpr2016}, gives level \textsf{high} and private);
+and $\ell_{\mathrm{hint}}(r)$, the label derived from the connector's own description of its data, or $\bot$ if it gives none.
+\end{definition}
+
+\begin{definition}[Combined label]
+The label of $r$ is $\ell(r) = \ell_{\mathrm{reg}}(\sigma,\tau) \join \ell_{\mathrm{cls}}(r) \join \ell_{\mathrm{hint}}(r)$.
+\end{definition}
+
+\begin{proposition}[A connector cannot weaken protection]\label{prop:hints}
+Whatever the connector says about its data, $\ell(r) \sqsupseteq \ell_{\mathrm{reg}}(\sigma,\tau) \join \ell_{\mathrm{cls}}(r)$.
+\end{proposition}
+
+\begin{proof}
+Combining takes the larger value of each part, so adding one more label to combine can raise the result but never lower it.
+\end{proof}
+
+The proof is short, but the rule matters. It is what makes untrusted descriptions safe to use: a connector's description of its own data is accepted as a reason for more caution, never as a reason for less.
+
+\begin{definition}[Taint of a conversation]
+Let $r_1, \dots, r_k$ be the results that have reached the AI model in a conversation. The conversation's taint is $T_k = \ell(r_1) \join \dots \join \ell(r_k)$, starting from $T_0 = \bot$.
+\end{definition}
+
+The taint never goes down during a conversation. It goes back to $\bot$ only when a new conversation starts with nothing in it. Resetting it while the conversation continues would be unsafe, because the information is still in front of the model.
+
+% =====================================================================
+\section{Design}
+\label{sec:design}
+
+This section describes the design. Section~\ref{sec:impl} lists where the first software version differs. Figure~\ref{fig:spe} shows how the parts work together.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=3pt, minimum height=10mm, text width=25mm, align=center},
+  core/.style={draw, rounded corners=3pt, minimum height=10mm, text width=25mm, align=center, fill=blue!6},
+  arr/.style={-{Stealth[length=2mm]}, semithick}]
+  \node[box] (agent) at (0,0) {AI assistant};
+  \node[box] (pre) at (3.6,0) {Before the call\\\scriptsize allow, ask, refuse};
+  \node[box] (srv) at (7.2,0) {Connector};
+  \node[box, text width=29mm] (post) at (10.8,0) {After the call\\\scriptsize pass, swap, black out};
+  \node[core] (taint) at (3.6,-2.6) {Conversation taint $T$};
+  \node[core] (pol) at (7.2,-2.6) {Rules\\\scriptsize decisions};
+  \node[core] (lab) at (10.8,-2.6) {Combine labels\\\scriptsize reg $\sqcup$ cls $\sqcup$ hint};
+  \draw[arr] (agent) -- (pre);
+  \draw[arr] (pre) -- (srv);
+  \draw[arr] (srv) -- (post);
+  \draw[arr] (post.north) -- ++(0,0.6) -| node[pos=0.25,above,font=\scriptsize]{labelled, possibly changed result} (agent.north);
+  \draw[arr] (post) -- node[right,font=\scriptsize]{result} (lab);
+  \draw[arr] (lab.south) -- ++(0,-0.5) -| node[pos=0.25,below,font=\scriptsize]{$T \leftarrow T \sqcup \ell(r)$} (taint.south);
+  \draw[arr] (taint) -- (pol);
+  \draw[arr] (pol) -- node[sloped,above,font=\scriptsize]{decision before} (pre);
+  \draw[arr] (pol) -- node[sloped,above,font=\scriptsize]{action after} (post);
+\end{tikzpicture}
+\caption{How the guard works. Each result gets a label, which is combined into the conversation's taint. The rules use the taint to decide about the next call, and decide how each result is shown to the model.}
+\label{fig:spe}
+\end{figure}
+
+\subsection{What a tool can do}
+Rules refer to properties of the tool about to be used. The registry records them: \emph{open-world} (the tool reaches people or systems outside the organisation), \emph{sends-external} (the call can carry content to someone else, as when sending an email, posting a message, or opening a web address that contains information) and \emph{writes} (the call changes something). Where MCP's own behaviour hints are available, they can switch a property on but cannot switch off one that the registry set.
+
+\subsection{Rules}
+Rules are written in a simple text format (YAML) and can be kept and reviewed like any other configuration file. A rule has a condition about the conversation's taint, the tool and the result's label, and an action. Listing~\ref{lst:policy} is an example written for this paper; the format is a proposal.
+
+\begin{lstlisting}[style=yaml, caption={Example rules in the proposed format.}, label={lst:policy}]
+version: 1
+defaults: { unknown_server: ask, unknown_tool: ask }
+rules:
+  - id: no-private-to-open-world
+    when: { session.private: true, tool.open_world: true }
+    then: deny
+  - id: trifecta-guard
+    when: { session.untrusted: true,
+            session.level: [medium, high],
+            tool.sends_external: true }
+    then: ask
+  - id: pseudonymise-mail
+    match: "mcp__Microsoft_365__outlook_.*"
+    when: { result.categories.any: [identity, contact] }
+    then: pseudonymise
+  - id: redact-special-categories
+    when: { result.special_categories.any: true }
+    then: redact
+\end{lstlisting}
+
+Actions before a call are ordered $\textsf{allow} < \textsf{ask} < \textsf{deny}$, and actions after a call $\textsf{pass} < \textsf{pseudonymise} < \textsf{redact}$ (show as is, use placeholders, black out). When several rules apply, the strictest action wins. The rules are read again before every call. If they cannot be read, every call the guard covers is refused, so that broken rules never silently mean no rules.
+
+\subsection{Placeholders that can be swapped back}
+Blacking out can make a task impossible: an assistant cannot reply to someone it only sees as a blank. The guard can therefore use \emph{pseudonymisation} in the sense of Article~4(5) GDPR~\citep{gdpr2016,edpb2025pseudo}. Within a conversation, each personal detail found is replaced by a placeholder such as \texttt{PERSON\_3}, and the same detail always gets the same placeholder. When the assistant later makes a call that contains a placeholder, the hook before the call puts the real value back, but only if the rules allow that call for data with the placeholder's label. The table of placeholders is kept with the conversation's taint and deleted when the conversation ends. Pseudonymised data are still personal data under the GDPR. The measure reduces what the AI model and the company running it receive; it does not take the processing outside the law.
+
+\subsection{Link with the logbook}
+A companion working paper proposes a logbook that records each tool call without storing the personal data involved~\citep{pekdemir2026apl}. The two designs share the same content check, registry and categories, and the guard's decisions would appear as one field in the logbook's entries. Each can be used without the other.
+
+% =====================================================================
+\section{What the Design Guarantees}
+\label{sec:guarantees}
+
+\begin{definition}[Safety rule]
+A set of rules $P$ contains a \emph{safety rule} $(\varphi, \psi, a)$, with $a \in \{\textsf{ask}, \textsf{deny}\}$, if $P$ gives an action at least as strict as $a$ whenever the conversation's taint meets condition $\varphi$ and the tool about to be used meets condition $\psi$. The condition $\varphi$ must be \emph{upward closed}: if it holds for some taint, it must also hold for every stricter taint. In plain terms, it must stay true as the conversation becomes more sensitive.
+\end{definition}
+
+\begin{proposition}[Safety rules are enforced]\label{prop:guard}
+Assume that (i)~the application runs the hook before every tool call and follows its answer; (ii)~the registry describes every reachable tool correctly; and (iii)~for every result, $\ell_{\mathrm{reg}} \join \ell_{\mathrm{cls}}$ is at least as strict as the label the result really deserves. Then, for every safety rule $(\varphi,\psi,\textsf{deny})$ in $P$, no tool meeting $\psi$ is used while the conversation's real taint meets $\varphi$. For a safety rule with action \textsf{ask}, no such tool is used without the user's approval.
+\end{proposition}
+
+\begin{proof}
+By (iii) and Proposition~\ref{prop:hints}, every label the guard computes is at least as strict as the real one, so the computed taint is at least as strict as the real taint. Because $\varphi$ is upward closed, it holds for the computed taint whenever it holds for the real taint. By (ii), $\psi$ is checked against correct tool properties. The rules then give an action at least as strict as $a$, and by (i) the application carries it out.
+\end{proof}
+
+The three assumptions show exactly where the guarantee ends.
+
+\paragraph{A missed detail breaks assumption (iii).} If the content check misses private information and the registry's minimum for that tool is low, the taint is too low and a safety rule may not fire. Minimums in the registry limit this risk. If every result from a mailbox is set to at least $(\textsf{medium}, 1, 1)$, no mistake in the content check can bring the taint below that.
+
+\paragraph{Safety rules do not control what an allowed call does.} A safety rule decides whether a kind of tool may be used in a given situation. Once a call is allowed, a hidden instruction can still influence its details, for example who receives an internal message. CaMeL handles that problem by tracking permissions for individual values~\citep{debenedetti2025camel}. The guard does not try to.
+
+\paragraph{The conversation's taint is coarse.} After one private result, every call to an open-world tool in that conversation is checked, even calls that have nothing to do with that result. This will block or interrupt legitimate work. How often is a question for testing (\S\ref{sec:evaluation}).
+
+\paragraph{\textsf{ask} depends on the user.} A user who clicks ``yes'' out of habit defeats it. The FIDES authors raise the same concern about asking people to confirm~\citep{costa2025fides}.
+
+Table~\ref{tab:compare} compares the design with the three published systems. The entries for those systems come from their publications. The entries for the guard describe a design whose software has not been evaluated yet.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Where each system enforces its rules, and what has been tested.}
+\label{tab:compare}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+System & Where rules are enforced & Labels & Reported results \\
+\midrule
+CaMeL~\citep{debenedetti2025camel} & Own interpreter running a program made from the user's request & Permissions on individual values & 77\% of AgentDojo tasks solved with provable security; 84\% without any defence \\
+FIDES~\citep{costa2025fides} & Planner & Confidentiality and trust labels on data & With rule checks switched on, all prompt injection attacks in AgentDojo stopped \\
+SAMOS~\citep{ntousakis2026samos} & Gateway & Simple confidentiality labels per tool; level kept per conversation & See the thesis; not summarised here \\
+The guard (this paper) & Hooks in the assistant's application & Registry, content check and connector's own description combined; level kept per conversation & Software tests only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{How to Test the Design}
+\label{sec:evaluation}
+
+None of the following tests has been carried out yet.
+
+\paragraph{E1: Security.} AgentDojo~\citep{debenedetti2024agentdojo} is a test set with 97 tasks and 629 security test cases for assistants that use tools on untrusted data. Its tasks are offered as MCP connectors and run in an application with hooks, in three set-ups: no defence; the guard with only the trifecta rule; and the guard with registry minimums and placeholders. The measure is how often attacks succeed.
+
+\paragraph{E2: Usefulness.} How often tasks succeed without attacks, in the same three set-ups. This shows what the coarse conversation taint costs. Published figures for CaMeL and FIDES are given for context only, because the application and model differ.
+
+\paragraph{E3: Interruptions.} How often the user is asked to confirm, per completed task.
+
+\paragraph{E4: Combining labels.} Test connectors that understate how sensitive their data are, with randomly generated descriptions. The combined label must never be less strict than the registry and content check together. This tests the software against Proposition~\ref{prop:hints}.
+
+\paragraph{E5: Placeholders.} How often reply and forward tasks succeed with placeholders, how often the model invents placeholders that were never issued, and how accurately real values are put back. Beskorovainyi~\citep{beskorovainyi2026roundtrip} uses a similar round-trip measure for documents.
+
+\paragraph{E6: Speed and size.} Extra waiting time per call (median and 95th percentile), and how large the stored conversation information grows.
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Compared with CaMeL and FIDES.} CaMeL and FIDES track information in more detail than the guard and control the details of calls, which the guard does not. I do not present the guard as an alternative for anyone who can use those designs. It is meant for organisations whose only option is hooks, for whom the realistic alternative today is no protection of this kind at all.
+
+\paragraph{Relation to SEP-1913.} The June 2026 version of the proposal, with labels for \emph{sensitive} and \emph{untrusted} data, matches the parts of the labels used here. The guard does not depend on the proposal being adopted, because registry minimums and the content check work without any description from the connector. If such descriptions become available to hooks, Proposition~\ref{prop:hints} shows how to use them safely.
+
+\paragraph{Privacy law and security standards.} Labelling, blacking out and blocking data flows are the kind of measures addressed by Articles~25 and~32 GDPR~\citep{gdpr2016} and by the ISO/IEC~27001:2022 controls A.5.12 (classification of information), A.5.13 (labelling of information), A.8.11 (data masking) and A.8.12 (data leakage prevention)~\citep{iso27001}. Whether they are suitable and sufficient in a given situation is for the organisation to decide.
+
+% =====================================================================
+\section{The First Software Version}
+\label{sec:impl}
+
+A first version, 0.1.0, is published under the Apache~2.0 licence as a plugin for Claude Code at \url{https://github.com/can-pekdemir/sensitivity-policy-enforcer}. It shares its content check, labels and registry with the logbook through \url{https://github.com/can-pekdemir/mcp-privacy-core}. It is written in Python using only its standard library; rules can be written in JSON, or in YAML if PyYAML is installed. It includes combining labels, the conversation taint, the rule language with ``strictest action wins'', blacking out, placeholders that are swapped back through \texttt{updatedInput}, and a command that checks the rules and shows the decision for a given tool and taint.
+
+It makes or differs from design choices in these ways.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Never answers ``allow''.} The hook before a call only answers \texttt{ask} or \texttt{deny}, or stays silent. An explicit \texttt{allow} could let a call skip the application's own permission questions, which a security add-on should not do. When it puts real values back, it changes the input without giving a decision; that this leaves the application's normal permission questions in place has not been checked in a live session.
+  \item \textbf{Conversation information on disk.} Each hook run is a new program start, so the taint and the placeholder table are kept in a file per conversation that only the user's account can read, in the plugin's data folder. The file is deleted when the conversation ends, or when it is cleared. While a conversation runs, the real values are therefore on disk.
+  \item \textbf{When something goes wrong.} If the rules cannot be read or applied, calls are refused and results are withheld. But if a hook takes longer than its time limit, Claude Code lets the call go ahead~\citep{claudecodehooks}; a hook cannot prevent that.
+  \item \textbf{What blacking out removes.} The \textsf{redact} action removes every personal detail found in the result, not only the kind that triggered the rule. A text containing a word linked to a special category is withheld completely.
+  \item \textbf{Default rules.} The rules shipped with the software ask rather than refuse. Without a registry, every connector is unknown, and refusing would block most work. Organisations are expected to fill in a registry and make the rules stricter.
+  \item \textbf{Check of safety rules.} The guarantee in \S\ref{sec:guarantees} needs conditions that stay true as a conversation becomes more sensitive. The rule checker warns about \textsf{ask} and \textsf{deny} rules that use conditions such as \texttt{session.private: false}, which do not.
+  \item \textbf{Connectors' own descriptions.} These are read from a \texttt{\_meta} field in the tool's result, if the application passes one on. Whether Claude Code does so has not been checked.
+\end{itemize}
+
+The software comes with automatic tests that run the hook as a separate program, feed it the exact input that Claude Code documents for each event, and check its answers. They cover placeholders and their consistency, putting values back only for internal tools, refusing after private data entered a conversation, keeping conversations separate, refusing everything when the rules are broken, keeping the shape of replaced results, and a check over all 16 labels that the guarantee of Proposition~\ref{prop:guard} holds for an example set of rules. These tests check that the software works as intended; they are not the evaluation of \S\ref{sec:evaluation}. Claude Code installs the plugin and registers its four hooks; a run with a live AI model was not possible where the software was built.
+
+% =====================================================================
+\section{Limitations of this Paper}
+\label{sec:limits}
+
+This is a design proposal by one author, with a first software version. It has not been reviewed by other researchers. No evaluation has been carried out, so statements about what the guard achieves describe intended behaviour; \S\ref{sec:impl} states what the software actually does. The description of hooks relies on one application's documentation as read in December 2026; I have not tested that interface for this paper, and it may change. The account of SEP-1913 rests on its pull request page as it stood on 30 October 2026. The comparison in Table~\ref{tab:compare} is based on my reading of the cited publications, not on running those systems. The references to legal articles and ISO controls are my own reading and are not legal advice.
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper proposed a way to protect AI assistants against leaking private data when the organisation cannot change the assistant itself, using only hooks. Its labels let connectors' own descriptions make protection stricter but never looser, and the conversation's taint turns the lethal trifecta into a rule that can be written down and enforced. The guarantee is narrower than that of systems such as CaMeL and FIDES, and the paper has said exactly where it ends. A first software version is available; the next step is to carry out the tests in \S\ref{sec:evaluation}.
+
+\paragraph{Availability.} Software: \url{https://github.com/can-pekdemir/sensitivity-policy-enforcer} and \url{https://github.com/can-pekdemir/mcp-privacy-core} (Apache~2.0). This paper: CC~BY~4.0.
+
+\paragraph{Use of AI tools.} An AI assistant (Claude, developed by Anthropic) was used for literature search, drafting and typesetting of this paper and for writing and testing the software. The author is responsible for its content.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

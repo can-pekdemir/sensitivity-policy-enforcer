@@ -1,0 +1,23 @@
+{
+  "$comment": "Example connector registry. Server keys must match the <server> part of tool names mcp__<server>__<tool> as they appear in your Claude Code setup. Processor, region and DPA values are examples, not statements about any vendor; fill in your own from your contracts.",
+  "version": 1,
+  "model_provider": { "processor": "Anthropic", "region": "US" },
+  "servers": {
+    "Microsoft_365": {
+      "processor": "Microsoft (example: check your contract)",
+      "role": "processor",
+      "region": "EU",
+      "dpa": "Your DPA reference",
+      "label": { "level": "medium", "private": true },
+      "tools": {
+        "outlook_.*": { "label": { "untrusted": true } },
+        "outlook_(send|forward)_.*|teams_send_.*": { "sends_external": true, "open_world": true, "writes": true }
+      }
+    }
+  },
+  "builtin": {
+    "WebFetch": { "open_world": true, "sends_external": true, "label": { "untrusted": true } },
+    "WebSearch": { "open_world": true, "sends_external": true, "label": { "untrusted": true } }
+  },
+  "unknown": { "label": { "level": "medium", "private": true, "untrusted": true }, "open_world": true, "sends_external": true }
+}

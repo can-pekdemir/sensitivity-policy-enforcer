@@ -1,0 +1,21 @@
+{
+  "name": "sensitivity-policy-enforcer",
+  "displayName": "Sensitivity Policy Enforcer",
+  "version": "0.1.0",
+  "description": "Experimental. A guard that stops AI assistants from leaking private data. It labels everything the assistant reads and, before anything is sent out, applies your rules: allow, ask you, refuse, black out, or replace personal data with placeholders.",
+  "author": {
+    "name": "Can Pekdemir",
+    "url": "https://pekventures.com"
+  },
+  "homepage": "https://github.com/can-pekdemir/sensitivity-policy-enforcer",
+  "repository": "https://github.com/can-pekdemir/sensitivity-policy-enforcer",
+  "license": "Apache-2.0",
+  "keywords": [
+    "privacy",
+    "security",
+    "prompt-injection",
+    "information-flow-control",
+    "mcp",
+    "gdpr"
+  ]
+}

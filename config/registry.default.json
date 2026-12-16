@@ -1,0 +1,11 @@
+{
+  "$comment": "Default registry shipped with the plugin. Describe your own MCP servers in <project>/.mcp-privacy/registry.json (see examples/registry.example.json). Until you do, every MCP server counts as unknown: its results are labelled medium/private/untrusted and it is assumed to reach outside the organisation.",
+  "version": 1,
+  "model_provider": { "processor": "model provider (set in your registry)" },
+  "builtin": {
+    "WebFetch": { "open_world": true, "sends_external": true, "label": { "untrusted": true } },
+    "WebSearch": { "open_world": true, "sends_external": true, "label": { "untrusted": true } }
+  },
+  "servers": {},
+  "unknown": { "label": { "level": "medium", "private": true, "untrusted": true }, "open_world": true, "sends_external": true }
+}

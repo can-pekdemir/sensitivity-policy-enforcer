@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: "Sensitivity Policy Enforcer"
+abstract: "A guard that stops AI assistants from leaking private data. It labels everything the assistant reads and, before anything is sent out, applies your rules: allow, ask you, refuse, black out, or replace personal data with placeholders."
+version: 0.1.0
+date-released: 2026-12-15
+license: Apache-2.0
+repository-code: "https://github.com/can-pekdemir/sensitivity-policy-enforcer"
+keywords: [privacy, GDPR, MCP, LLM agents, information-flow control]
+authors:
+  - family-names: Pekdemir
+    given-names: Can
+    affiliation: "Pekventures B.V."
+    city: Rijswijk
+    post-code: "2288 ER"
+    country: NL
+    website: "https://pekventures.com"
+preferred-citation:
+  type: report
+  title: "Labels That Only Go Up: Stopping AI Assistants From Leaking Private Data"
+  status: preprint
+  year: 2026
+  month: 12
+  institution:
+    name: "Pekventures B.V."
+    city: Rijswijk
+    country: NL
+  collection-title: "Pekventures Working Paper Series"
+  number: "2026-01"
+  notes: "Working paper, version 4, not peer reviewed."
+  url: "https://pekventures.com/research/monotone-sensitivity-labels/"
+  authors:
+    - family-names: Pekdemir
+      given-names: Can
+      affiliation: "Pekventures B.V."

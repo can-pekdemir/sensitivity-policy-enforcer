@@ -1,0 +1,327 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\hypersetup{pdftitle={The Mathematics of the Sensitivity Policy Enforcer, Explained Simply},pdfauthor={Can Pekdemir}}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+\newtcolorbox{paperbox}{colback=blue!4,colframe=blue!40,title=What the paper writes,fonttitle=\bfseries\small,boxrule=0.5pt,arc=2pt}
+\newtcolorbox{plainbox}{colback=black!3,colframe=black!25,title=In plain words,fonttitle=\bfseries\small,boxrule=0.5pt,arc=2pt}
+\newtcolorbox{examplebox}{colback=green!4,colframe=green!40!black,title=Worked example,fonttitle=\bfseries\small,boxrule=0.5pt,arc=2pt}
+
+\newcommand{\join}{\sqcup}
+
+\title{The Mathematics of the Sensitivity Policy Enforcer,\\Explained Simply}
+\author{Can Pekdemir\\
+\small Pekventures B.V., 2288 ER Rijswijk, The Netherlands}
+\date{Companion to Pekventures Working Paper No.~2026-01, \emph{Labels That Only Go Up: Stopping AI Assistants From Leaking Private Data} (version 4)\\16 December 2026}
+
+\emergencystretch=2em
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The paper \emph{Labels That Only Go Up: Stopping AI Assistants From Leaking Private Data} describes the Sensitivity Policy Enforcer with definitions and two short proofs. This companion explains them for readers who do not work with equations. The only operation it needs is ``take the bigger of two numbers''. Every formula appears in a blue box as the paper writes it, then in plain words, then with a worked example. Nothing here adds to or changes the paper; where the two seem to differ, the paper is the reference.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{How to read a formula}
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{A letter stands for something.} $\ell$ (a curly ``l'') is a label, $T$ is the label of the whole conversation, $r$ is a tool result.
+  \item \textbf{A small number at the bottom is a position.} $r_1$ is the first result in a conversation, $r_k$ the $k$-th, $T_k$ the conversation's label after $k$ results.
+  \item \textbf{Brackets with commas are a list.} $(\textsf{medium}, 1, 0)$ is a list of three things in a fixed order.
+  \item \textbf{A new symbol is just shorthand.} This text uses two: $\join$ (``join'', meaning \emph{combine by taking the bigger}) and $\sqsubseteq$ (``is at most as strict as''). Both are explained below.
+\end{enumerate}
+
+% =====================================================================
+\section{Sensitivity levels are numbers}
+
+\begin{paperbox}
+\[
+  \mathsf{Lev} = \{\textsf{none} < \textsf{low} < \textsf{medium} < \textsf{high}\}
+\]
+\end{paperbox}
+
+\begin{plainbox}
+There are four sensitivity levels, in order. It helps to give them numbers:
+\[
+\textsf{none} = 0,\quad \textsf{low} = 1,\quad \textsf{medium} = 2,\quad \textsf{high} = 3.
+\]
+The sign $<$ means ``is lower than''.
+\end{plainbox}
+
+% =====================================================================
+\section{A label is three answers}
+
+\begin{paperbox}
+A label is a list of three answers, $\ell = (\mathsf{lev}, \mathsf{priv}, \mathsf{untr})$.
+\end{paperbox}
+
+\begin{plainbox}
+Every piece of information that enters the conversation gets a sticker with three answers:
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{How sensitive is it?} A level from 0 to 3.
+  \item \textbf{Is it private?} $1$ for yes, $0$ for no.
+  \item \textbf{Does it come from someone we do not trust?} $1$ for yes, $0$ for no.
+\end{enumerate}
+\end{plainbox}
+
+\begin{examplebox}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Information & Label \\
+\midrule
+A public weather report & $(0, 0, 0)$ \\
+A customer's email address from your own mailbox & $(1, 1, 0)$ \\
+A bank account number in an email from an unknown sender & $(2, 1, 1)$ \\
+A medical detail & $(3, 1, 0)$ \\
+\bottomrule
+\end{tabular}
+\end{examplebox}
+
+Since there are 4 possible levels and two yes/no questions, there are $4 \times 2 \times 2 = 16$ possible labels in total. The paper calls this set $\mathcal{L}$.
+
+% =====================================================================
+\section{Comparing labels}
+
+\begin{paperbox}
+One label is \emph{at most as strict as} another, written $\ell_1 \sqsubseteq \ell_2$, if each of its three answers is lower than or equal to the matching answer of the other.
+\end{paperbox}
+
+\begin{plainbox}
+Label $a$ is \emph{at most as strict as} label $b$, written $a \sqsubseteq b$, if \textbf{every one} of its three answers is lower than or equal to the matching answer of $b$.
+\end{plainbox}
+
+\begin{examplebox}
+\begin{itemize}[leftmargin=*]
+  \item $(1,1,0) \sqsubseteq (2,1,1)$, because $1 \le 2$, $1 \le 1$ and $0 \le 1$.
+  \item $(2,0,0)$ and $(1,1,0)$ cannot be compared. The first is more sensitive but not private, the second is private but less sensitive. Neither is at most as strict as the other in every part.
+\end{itemize}
+\end{examplebox}
+
+That some labels cannot be compared is normal. It is why we need a way to \emph{combine} labels, which is the next section.
+
+% =====================================================================
+\section{Combining labels: take the bigger, part by part}
+
+\begin{paperbox}
+\[
+  \ell_1 \join \ell_2 = \bigl(\max(\mathsf{lev}_1,\mathsf{lev}_2),\; \mathsf{priv}_1 \lor \mathsf{priv}_2,\; \mathsf{untr}_1 \lor \mathsf{untr}_2\bigr)
+\]
+\end{paperbox}
+
+\begin{plainbox}
+To combine two labels, look at each of the three parts separately and keep the bigger value. $\max$ means ``the bigger of''. The sign $\lor$ means ``or'': the answer is 1 if at least one of the two is 1. With 0 and 1, ``or'' is the same as ``the bigger of''.
+\end{plainbox}
+
+\begin{examplebox}
+\[
+(2, 0, 0) \;\join\; (1, 1, 0) = (\max(2,1),\ \max(0,1),\ \max(0,0)) = (2, 1, 0)
+\]
+The combination is medium (from the first), private (from the second), and trusted (both were trusted).
+\end{examplebox}
+
+Three facts about combining follow directly from ``take the bigger'':
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Order does not matter.} $a \join b = b \join a$.
+  \item \textbf{Combining with yourself changes nothing.} $a \join a = a$.
+  \item \textbf{The result is never less strict than either part.} $a \sqsubseteq a \join b$ and $b \sqsubseteq a \join b$. This is the fact everything else rests on.
+\end{enumerate}
+
+(The paper calls a set with an order and such a ``combine'' a \emph{lattice}. The word just names this structure.)
+
+% =====================================================================
+\section{Where a label comes from, and why servers cannot lower it}
+
+\begin{paperbox}
+\[
+  \ell(r) = \ell_{\mathrm{reg}}(\sigma,\tau) \join \ell_{\mathrm{cls}}(r) \join \ell_{\mathrm{hint}}(r)
+\]
+\end{paperbox}
+
+\begin{plainbox}
+A tool result $r$ gets its label from three sources, combined:
+\begin{itemize}[leftmargin=*]
+  \item $\ell_{\mathrm{reg}}$: the minimum you wrote in your registry for this connector and tool;
+  \item $\ell_{\mathrm{cls}}$: what the content check found in the result;
+  \item $\ell_{\mathrm{hint}}$: what the connector says about its own data, if it says anything.
+\end{itemize}
+\end{plainbox}
+
+\begin{paperbox}
+\textbf{Proposition 1.} Whatever the connector says about its data, $\ell(r) \sqsupseteq \ell_{\mathrm{reg}}(\sigma,\tau) \join \ell_{\mathrm{cls}}(r)$.
+\end{paperbox}
+
+\begin{plainbox}
+Whatever a connector says about itself, the final label is at least as strict as what your registry and the content check already said. ($\sqsupseteq$ is $\sqsubseteq$ read the other way: ``is at least as strict as''.)
+
+\textbf{Why it is true:} combining means taking the bigger value of each part. Adding one more value to compare can make a maximum bigger, but never smaller.
+\end{plainbox}
+
+\begin{examplebox}
+Registry says $(2,1,0)$. Content check finds nothing: $(0,0,0)$. A dishonest connector claims ``harmless'': $(0,0,0)$.
+\[
+(2,1,0) \join (0,0,0) \join (0,0,0) = (2,1,0)
+\]
+The claim had no effect. An honest connector saying ``very sensitive'', $(3,1,0)$, gives $(3,1,0)$: it made the label stricter. A hint can only ever push up.
+\end{examplebox}
+
+% =====================================================================
+\section{The conversation's label: a running maximum}
+
+\begin{paperbox}
+\[
+  T_k = \ell(r_1) \join \ell(r_2) \join \dots \join \ell(r_k), \qquad T_0 = (0,0,0)
+\]
+\end{paperbox}
+
+\begin{plainbox}
+The conversation starts with the lowest label. After each tool result, combine the conversation's label with that result's label. It is like writing down the highest water level reached during a flood: it can rise, but it never goes back down until the conversation ends.
+\end{plainbox}
+
+\begin{examplebox}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Step & Result & Its label & Conversation label $T$ \\
+\midrule
+start & & & $(0,0,0)$ \\
+1 & weather report & $(0,0,0)$ & $(0,0,0)$ \\
+2 & customer email address & $(1,1,0)$ & $(1,1,0)$ \\
+3 & web page from a stranger & $(0,0,1)$ & $(1,1,1)$ \\
+4 & bank account number & $(2,1,0)$ & $(2,1,1)$ \\
+5 & weather report again & $(0,0,0)$ & $(2,1,1)$ \textit{(stays)} \\
+\bottomrule
+\end{tabular}
+\end{examplebox}
+
+% =====================================================================
+\section{Rules: the strictest answer wins}
+
+A rule says: \emph{if} the conversation's label and the tool about to be used meet certain conditions, \emph{then} take an action. Before a call the actions are ordered:
+\[
+\textsf{allow} = 0 \;<\; \textsf{ask} = 1 \;<\; \textsf{deny} = 2.
+\]
+When several rules apply, the enforcer takes the \textbf{biggest}, which is the same ``take the bigger'' idea again.
+
+\begin{examplebox}
+Conversation label $(2,1,1)$, after step 4 above. The assistant wants to use ``send email to outside address''.
+\begin{itemize}[leftmargin=*]
+  \item Rule A: ``private data present and tool reaches outside $\Rightarrow$ \textsf{ask}'' applies (1).
+  \item Rule B: ``private and untrusted and level at least medium and tool can send out $\Rightarrow$ \textsf{deny}'' applies (2).
+\end{itemize}
+$\max(1, 2) = 2$: the call is \textbf{denied}.
+\end{examplebox}
+
+% =====================================================================
+\section{Why some conditions are not allowed in safety rules}
+
+\begin{paperbox}
+The condition $\varphi$ must be \emph{upward closed}: if it holds for some taint, it must also hold for every stricter taint.
+\end{paperbox}
+
+\begin{plainbox}
+A condition in a safety rule must \emph{stay true when the conversation becomes more sensitive}. Otherwise a conversation could slip out of a rule by becoming \emph{more} dangerous.
+\end{plainbox}
+
+\begin{examplebox}
+\begin{itemize}[leftmargin=*]
+  \item ``Level is medium or high'' is upward closed. Once true, it stays true as the label rises.
+  \item ``Level is exactly low'' is \textbf{not}. A rule ``if level is low, ask'' stops asking once the level rises to medium. More danger would mean less protection.
+  \item ``Private is no'' is \textbf{not} upward closed either, for the same reason.
+\end{itemize}
+The command \texttt{spe check} warns about safety rules with such conditions.
+\end{examplebox}
+
+% =====================================================================
+\section{What the enforcer guarantees, step by step}
+
+\begin{paperbox}
+\textbf{Proposition 2.} Under assumptions (i)--(iii), for every safety rule $(\varphi,\psi,\textsf{deny})$, no tool meeting $\psi$ is used while the conversation's real taint meets $\varphi$.
+\end{paperbox}
+
+\begin{plainbox}
+In words: \emph{if a safety rule says ``deny'' in a certain situation, the tool really is blocked in that situation}, provided three things hold:
+\begin{enumerate}[label=(\roman*),leftmargin=*]
+  \item the AI app really asks the enforcer before every tool call and obeys its answer;
+  \item your registry describes the tools correctly (for example, which ones can send data out);
+  \item the registry and content check together never \emph{underestimate} how sensitive a result is.
+\end{enumerate}
+\end{plainbox}
+
+The reasoning has four steps, each using only ``take the bigger'':
+\begin{enumerate}[leftmargin=*]
+  \item By (iii), each label the enforcer computes is at least the true one.
+  \item Combining labels that are each at least the true ones gives a conversation label that is at least the true conversation label.
+  \item The rule's condition is upward closed. So if it is true for the true label, it is also true for the enforcer's (higher or equal) label. The rule fires.
+  \item The strictest action wins, so the answer is at least \textsf{deny}; by (i) the app obeys.
+\end{enumerate}
+
+\textbf{Where it can fail} is exactly where an assumption fails. If the content check misses a private detail and your registry set a low minimum, (iii) is broken and a rule may not fire. That is why a strict registry minimum for connectors such as email is recommended: it holds even when the content check misses something. And if the app lets a call through because the enforcer took too long to answer, (i) is broken. The paper and the README say so.
+
+% =====================================================================
+\section{Nicknames: a two-column table}
+
+Pseudonymisation uses a table with two columns:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Nickname & Real value \\
+\midrule
+\texttt{[[EMAIL\_1]]} & jan.jansen@example.nl \\
+\texttt{[[PHONE\_1]]} & +31 6 12345678 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Reading from right to left turns real values into nicknames before the assistant sees them. The same value always gets the same nickname, so the assistant can still tell people apart. Reading from left to right turns nicknames back into real values, but only in calls that the rules allow, by default only for tools that stay inside the organisation. In mathematical terms the table is a \emph{function} and its \emph{inverse}: a machine and the machine that undoes it.
+
+% =====================================================================
+\section{Overview of symbols}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Symbol & Say it as & Meaning \\
+\midrule
+$\ell$ & ``label'' & a sticker of three answers \\
+$(\mathsf{lev}, \mathsf{priv}, \mathsf{untr})$ & & level 0--3, private 0/1, untrusted 0/1 \\
+$\mathcal{L}$ & & the set of all 16 possible labels \\
+$<$, $\le$ & & lower than; lower than or equal to \\
+$\sqsubseteq$ & ``is at most as strict as'' & every part lower or equal \\
+$\sqsupseteq$ & ``is at least as strict as'' & every part higher or equal \\
+$\join$ & ``join'' & combine by taking the bigger, part by part \\
+$\max(a,b)$ & ``max'' & the bigger of $a$ and $b$ \\
+$\lor$ & ``or'' & 1 if at least one is 1 \\
+$\ell_{\mathrm{reg}}, \ell_{\mathrm{cls}}, \ell_{\mathrm{hint}}$ & & label from registry, from content check, from the connector's own hint \\
+$\sigma$, $\tau$ & sigma, tau & connector, tool \\
+$r$, $r_k$ & & a tool result; the $k$-th result \\
+$T_k$ & ``taint'' & the conversation's label after $k$ results \\
+$\varphi$, $\psi$ & phi, psi & the condition on the conversation; the condition on the tool \\
+$\Rightarrow$ & ``then'' & if \ldots\ then \ldots \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\vfill
+\small
+\textbf{Licence.} CC BY 4.0. \textbf{Code:} \url{https://github.com/can-pekdemir/sensitivity-policy-enforcer}.\\
+\textbf{Use of AI tools.} Written with the help of an AI assistant (Claude, by Anthropic); the author is responsible for the content.
+
+\end{document}

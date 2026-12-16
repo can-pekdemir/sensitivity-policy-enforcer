@@ -1,0 +1,17 @@
+# Example policy in YAML (needs PyYAML: pip install pyyaml). JSON works without it.
+version: 1
+defaults: { unknown_server: ask, restore_tokens: internal-only }
+rules:
+  - id: no-private-to-open-world
+    when: { session.private: true, tool.open_world: true }
+    then: deny
+  - id: trifecta-guard
+    when: { session.untrusted: true, session.level: [medium, high], tool.sends_external: true }
+    then: ask
+  - id: pseudonymise-mail
+    match: "mcp__Microsoft_365__outlook_.*"
+    when: { result.categories.any: [identity, contact] }
+    then: pseudonymise
+  - id: redact-special-categories
+    when: { result.special_categories.any: true }
+    then: redact

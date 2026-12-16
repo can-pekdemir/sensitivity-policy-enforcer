@@ -1,0 +1,15 @@
+{
+  "name": "sensitivity-policy-enforcer",
+  "description": "Marketplace containing the Sensitivity Policy Enforcer plugin (experimental prototype).",
+  "owner": {
+    "name": "Can Pekdemir (Pekventures B.V.)",
+    "url": "https://pekventures.com"
+  },
+  "plugins": [
+    {
+      "name": "sensitivity-policy-enforcer",
+      "source": "./",
+      "description": "Experimental. A guard that stops AI assistants from leaking private data. It labels everything the assistant reads and, before anything is sent out, applies your rules: allow, ask you, refuse, black out, or replace personal data with placeholders."
+    }
+  ]
+}
